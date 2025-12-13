@@ -1,102 +1,142 @@
-import { useState, useEffect } from 'react'
-// fetch : es la funcion nativa del navegardor para hacerse peticiones http y traer o recivir datos de un servidor 
-// QUE HACE : 1 dvuelve un Promise
-//            2 por defecto hace un get pero puedes cambiar metodos, header, body, etc.
-//            3 La respuesta la tienen que convertir a json 
-//            4 se gestiona con .the .cap o con await
-export default function Activos() {
+import { useState, useEffect } from "react";
 
+export default function Activos() {
   const [datos, setDatos] = useState([]);
   const [mostrarForm, setMostrarForm] = useState(false);
   const [form, setForm] = useState({
+    id: null,
     nombreActivo: "",
     ubicacion: "",
     estado: "Activo",
   });
 
+  // Cargar lista inicial
+  const cargarDatos = async () => {
+    try {
+      const res = await fetch("http://localhost:5000/activos");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setDatos(data);
+    } catch (err) {
+      console.error("Error cargando activos:", err);
+      alert("Error cargando activos. Revisa la consola.");
+    }
+  };
+
   useEffect(() => {
-    fetch("http://localhost:5000/activos")
-      .then((res) => res.json())
-      .then((data) => setDatos(data));
+    cargarDatos();
   }, []);
 
-  const crear = async () => {
-    if (!form.nombreActivo.trim() || !form.ubicacion.trim()) {
-      return alert("Completa los campos");
-    }
+  const Nuevo = () => {
+    setForm({ id: null, nombreActivo: "", ubicacion: "", estado: "Activo" });
+    setMostrarForm(true);
+  };
 
-    const res = await fetch("http://localhost:5000/activos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-
-    if (!res.ok) {
-      return alert("Error al crear");
-    }
-
-    const nueva = await fetch("http://localhost:5000/activos")
-      .then((r) => r.json());
-
-    setDatos(nueva);
-    setMostrarForm(false);
-
+  const editar = (activo) => {
+    // Asegura que el formulario reciba los campos esperados
     setForm({
-      nombreActivo: "",
-      ubicacion: "",
-      estado: "Activo",
+      id: activo.id ?? null,
+      nombreActivo: activo.nombreActivo ?? "",
+      ubicacion: activo.ubicacion ?? "",
+      estado: activo.estado ?? "Activo",
     });
+    setMostrarForm(true);
+  };
+
+  // Crear/Actualizar activo
+  const guardar = async () => {
+    if (!form.nombreActivo || !form.ubicacion)
+      return alert("Completa los campos");
+
+    const url = form.id
+      ? `http://localhost:5000/activos/${form.id}`
+      : "http://localhost:5000/activos";
+    const method = form.id ? "PUT" : "POST";
+
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nombreActivo: form.nombreActivo,
+          ubicacion: form.ubicacion,
+          estado: form.estado,
+        }),
+      });
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => null);
+        console.error("Respuesta no OK:", res.status, text);
+        return alert("Error al guardar. Revisa la consola.");
+      }
+
+      // recarga la lista desde el servidor para mantener sincronía
+      await cargarDatos();
+
+      // limpiar formulario y cerrar
+      setForm({ id: null, nombreActivo: "", ubicacion: "", estado: "Activo" });
+      setMostrarForm(false);
+    } catch (err) {
+      console.error("Error guardando activo:", err);
+      alert("Error guardando activo. Revisa la consola.");
+    }
+  };
+
+  // Eliminar
+  const eliminar = async (id) => {
+    if (!window.confirm("¿Seguro que deseas eliminar este activo?")) return;
+    try {
+      const res = await fetch(`http://localhost:5000/activos/${id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => null);
+        console.error("Error eliminar:", res.status, text);
+        return alert("Error al eliminar. Revisa la consola.");
+      }
+      await cargarDatos();
+    } catch (err) {
+      console.error("Error eliminando:", err);
+      alert("Error al eliminar. Revisa la consola.");
+    }
   };
 
   return (
     <>
       <h2 className="mb-3">Activos</h2>
-
-      <button
-        className="btn btn-primary mb-3"
-        onClick={() => setMostrarForm(true)}
-      >
+      <button className="btn btn-primary mb-3" onClick={Nuevo}>
         Nuevo Activo
       </button>
 
       {mostrarForm && (
         <div className="card mb-3">
           <div className="card-body">
-            <h5>Crear Activo</h5>
+            <h5>{form.id ? "Editar Activo" : "Crear Activo"}</h5>
 
             <input
               className="form-control mb-2"
               placeholder="Nombre"
               value={form.nombreActivo}
-              onChange={(e) =>
-                setForm({ ...form, nombreActivo: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, nombreActivo: e.target.value })}
             />
 
             <input
               className="form-control mb-2"
-              placeholder="Ubicación"
+              placeholder="Ubicacion"
               value={form.ubicacion}
-              onChange={(e) =>
-                setForm({ ...form, ubicacion: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, ubicacion: e.target.value })}
             />
 
             <select
               className="form-select mb-2"
               value={form.estado}
-              onChange={(e) =>
-                setForm({ ...form, estado: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, estado: e.target.value })}
             >
-              <option value="Activo">Activo</option>
-              <option value="Inactivo">Inactivo</option>
+              <option>Activo</option>
+              <option>Inactivo</option>
             </select>
 
-            <button
-              className="btn btn-success btn-sm me-2"
-              onClick={crear}
-            >
+            <button className="btn btn-success btn-sm me-2" onClick={guardar}>
               Guardar
             </button>
 
@@ -115,8 +155,9 @@ export default function Activos() {
           <tr>
             <th>ID</th>
             <th>Nombre</th>
-            <th>Ubicación</th>
+            <th>Ubicacion</th>
             <th>Estado</th>
+            <th>Acciones</th>
           </tr>
         </thead>
 
@@ -127,6 +168,20 @@ export default function Activos() {
               <td>{activo.nombreActivo}</td>
               <td>{activo.ubicacion}</td>
               <td>{activo.estado}</td>
+              <td>
+                <button
+                  className="btn btn-danger btn-sm"
+                  onClick={() => eliminar(activo.id)}
+                >
+                  Eliminar
+                </button>
+                <button
+                  className="btn btn-sm btn-outline-warning me-2"
+                  onClick={() => editar(activo)}
+                >
+                  Editar
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -134,4 +189,3 @@ export default function Activos() {
     </>
   );
 }
-
